@@ -36,7 +36,8 @@ STALE_FRAMES = 2  # frames buffered from before the LEDs changed state
 DARK_TIMEOUT = 3.0
 CONFIRM_RETRIES = 3
 BATCH_COLOURS = [(255, 0, 0), (0, 255, 0), (0, 0, 255)]  # RGB; BGR channel = 2, 1, 0
-_CHANNEL = {(255, 0, 0): 2, (0, 255, 0): 1, (0, 0, 255): 0}
+_CHANNEL = {(255, 0, 0): 2, (0, 255, 0): 1, (0, 0, 255): 0}  # white has none: found by brightness
+COLOUR_NAMES = {"r": (255, 0, 0), "g": (0, 255, 0), "b": (0, 0, 255), "w": (255, 255, 255)}
 UNSEEN_COLOUR = [255, 0, 255]
 
 
@@ -44,6 +45,7 @@ UNSEEN_COLOUR = [255, 0, 255]
 class DetectionSettings:
     robust: bool = False
     batch: int = 3  # LEDs lit per flash (1-3)
+    colours: tuple = tuple(BATCH_COLOURS)  # flash colours (--colours); white only ever one LED per flash
     confirm: int = 2  # flashes per LED that must agree
     step: int = 1  # scan every step-th LED (anchor scans for placing props)
     preview: bool = True  # light the scan range while aiming
@@ -245,7 +247,7 @@ def find_single(
         points = []
         for k in range(max(1, settings.confirm)):
             colour = (
-                BATCH_COLOURS[k % len(BATCH_COLOURS)]
+                settings.colours[k % len(settings.colours)]
                 if leds.coloured
                 else (255, 255, 255)
             )
@@ -270,7 +272,7 @@ def find_group(cam, leds, group, tc, threshold, display, settings):
     flashes, active, unseen = [], list(group), set()
     for k in range(max(2, settings.confirm)):
         colours = {
-            i: BATCH_COLOURS[(j + k) % len(BATCH_COLOURS)]
+            i: settings.colours[(j + k) % len(settings.colours)]
             for j, i in enumerate(group)
             if i in active
         }
@@ -332,7 +334,10 @@ def detect_leds(
             for q in output_queues:
                 q.put(DetectionControlEnum.SKIP, i)
 
-    batch = max(1, min(len(BATCH_COLOURS), settings.batch)) if leds.coloured else 1
+    # one colour per LED in a flash; white is found by brightness, so it can't share a flash
+    batch = max(1, min(len(settings.colours), settings.batch)) if leds.coloured else 1
+    if (255, 255, 255) in settings.colours:
+        batch = 1
     stride = -(-len(ids) // batch)
     groups = [
         [ids[k + j * stride] for j in range(batch) if k + j * stride < len(ids)]

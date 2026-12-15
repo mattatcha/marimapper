@@ -124,6 +124,14 @@ def add_robust_args(parser) -> None:
     )
 
     robust_options.add_argument(
+        "--colours",
+        default="rgb",
+        help="With --robust: flash colours to use, from r g b w (white), e.g. 'rb' when the camera "
+        "struggles with green, or 'w' for white only. White picks its LED by brightness, so it "
+        "scans one LED per flash",
+    )
+
+    robust_options.add_argument(
         "--confirm",
         type=int,
         default=2,
@@ -152,12 +160,22 @@ def add_robust_args(parser) -> None:
     )
 
 
+def parse_colours(text: str) -> tuple:
+    from marimapper.robust_detector import COLOUR_NAMES
+
+    colours = tuple(dict.fromkeys(COLOUR_NAMES[c] for c in text.lower() if c in COLOUR_NAMES))
+    if not colours:
+        raise argparse.ArgumentTypeError(f"--colours: use letters from r g b w, got {text!r}")
+    return colours
+
+
 def get_detection_settings(args: argparse.Namespace):
     from marimapper.robust_detector import DetectionSettings
 
     return DetectionSettings(
         robust=args.robust,
         batch=args.batch,
+        colours=parse_colours(args.colours),
         confirm=max(1, args.confirm),
         step=max(1, args.step),
         preview=not args.no_preview,
