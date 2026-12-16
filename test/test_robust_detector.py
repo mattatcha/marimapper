@@ -8,6 +8,7 @@ import pytest
 
 from marimapper import robust_detector as rd
 from marimapper.detector import find_led_in_image
+from marimapper.detector_process import scan_blocked
 from marimapper.led import LEDInfo
 from marimapper.queues import DetectionControlEnum
 from marimapper.timeout_controller import TimeoutController
@@ -240,3 +241,17 @@ def test_preview_and_coverage_buffers(step):
     unseen = [i for i in range(3, 9, step) if i not in (3, 6)]
     assert all(coverage[i] == [127, 0, 127] for i in unseen)  # magenta, never seen
     assert not any(any(coverage[i]) for i in range(12) if i not in range(3, 9))
+
+
+def test_changing_light_does_not_block_a_robust_scan():
+    class Brightening:  # the camera still adjusting: the first frame is brighter than the rest
+        frames = 0
+
+        def read(self):
+            self.frames += 1
+            return np.full((H, W, 3), 200 if self.frames == 1 else 100, np.uint8)
+
+    robust = rd.DetectionSettings(robust=True)
+    assert rd.find_led(Brightening(), 40, False, robust) is not None
+    assert not scan_blocked(Brightening(), 40, False, robust)
+    assert scan_blocked(Brightening(), 40, False, rd.DetectionSettings())

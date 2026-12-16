@@ -81,6 +81,23 @@ def detect_leds(
     return leds
 
 
+def scan_blocked(
+    cam: Camera, threshold: int, display: bool, settings: DetectionSettings
+) -> bool:
+    """Is something already lit that would spoil the scan?
+
+    Never with --robust: it takes a new background before every flash, so a change in the picture here
+    (daylight, moving branches, the camera adjusting its exposure) is only worth a warning.
+    """
+    if not settings.robust:
+        return find_led(cam, threshold, display) is not None
+    if robust_detector.find_led(cam, threshold, display, settings) is not None:
+        logger.warning(
+            "The picture is changing with all LEDs off (daylight, movement or exposure), scanning anyway"
+        )
+    return False
+
+
 class DetectorProcess(Process):
 
     def __init__(
@@ -187,13 +204,7 @@ class DetectorProcess(Process):
                 set_cam_dark(cam, self._dark_exposure)
 
                 # Firstly, if there are leds visible, break out
-                if robust:
-                    already_lit = robust_detector.find_led(
-                        cam, self._threshold, self._display, self._settings
-                    )
-                else:
-                    already_lit = find_led(cam, self._threshold, self._display)
-                if already_lit is not None:
+                if scan_blocked(cam, self._threshold, self._display, self._settings):
                     logger.error(
                         "Detector process can detect an LED when no LEDs should be visible"
                     )
